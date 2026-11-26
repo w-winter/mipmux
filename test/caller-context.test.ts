@@ -227,10 +227,80 @@ test('unchanged symlinks and submodules leave patches buildable, and a changed o
   const worktreeFailure = unsupportedEntryReply.Parse(await settle(client, await retargeted('run-retargeted-worktree',
     { kind: 'worktree', base: 'HEAD', includeUntracked: false })));
   assert.deepEqual(worktreeFailure.source, { root: 'r', path: 'link.md' });
-  run(['add', 'link.md']); run(['commit', '-qm', 'retarget']);
-  const commitFailure = unsupportedEntryReply.Parse(await settle(client, await retargeted('run-retargeted-commits',
+  await writeFile(join(f.root, 'sub', 'inner.txt'), 'submodule changed\n'); run(['add', 'inner.txt'], join(f.root, 'sub'));
+  run(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'sub changed'], join(f.root, 'sub'));
+  run(['add', 'sub']); run(['commit', '-qm', 'bump submodule']);
+  const commitFailure = unsupportedEntryReply.Parse(await settle(client, await retargeted('run-bumped-commits',
     { kind: 'commits', base: changed, target: 'HEAD' })));
-  assert.deepEqual(commitFailure.source, { root: 'r', path: 'link.md' });
+  assert.deepEqual(commitFailure.source, { root: 'r', path: 'sub' });
+});
+
+for (const scenario of ['staged', 'commits'] as const) test(`added, retargeted, renamed and retyped symlinks produce complete applicable patches: ${scenario}`, async t => {
+  const f = await fixture(t), client = await f.connect();
+  const env = { PATH: '/usr/bin:/bin', HOME: f.base, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+  const run = (args: string[], cwd = f.root) => execFileSync(git, args, { cwd, encoding: 'utf8', env });
+  const outside = join(f.base, 'outside.txt');
+  await writeFile(outside, 'OUTSIDE CONTENT MUST NOT BE READ\n');
+  // Each path's base state and target state: a link target, or a regular file's text.
+  type State = { readonly link: string } | { readonly text: string } | null;
+  const states = {
+    'links/broken': [null, { link: 'missing/target' }],
+    'links/from-file': [{ text: 'regular\n' }, { link: 'plan.md' }],
+    'links/new-name': [null, { link: 'plan.md' }],
+    'links/old-name': [{ link: 'plan.md' }, null],
+    'links/outside': [null, { link: outside }],
+    'links/retarget': [{ link: 'plan.md' }, { link: 'Full.swift' }],
+    'links/to-file': [{ link: 'plan.md' }, { text: 'now a file\n' }],
+  } satisfies Record<string, readonly [State, State]>;
+  const write = async (root: string, index: 0 | 1) => {
+    for (const [path, sides] of Object.entries(states)) {
+      const state = sides[index], destination = join(root, path);
+      await lstat(destination).then(() => unlink(destination), () => undefined);
+      if (state && 'link' in state) await symlink(state.link, destination);
+      else if (state) await writeFile(destination, state.text);
+    }
+  };
+  const check = async (root: string, index: 0 | 1) => {
+    for (const [path, sides] of Object.entries(states)) {
+      const state = sides[index], destination = join(root, path);
+      if (!state) await assert.rejects(lstat(destination), { code: 'ENOENT' }, path);
+      else if ('link' in state) assert.equal(await readlink(destination), state.link, path);
+      else assert.equal(await readFile(destination, 'utf8'), state.text, path);
+    }
+  };
+  await mkdir(join(f.root, 'links'));
+  await write(f.root, 0);
+  run(['add', '--', 'links']); run(['commit', '-qm', 'base links']);
+  const base = run(['rev-parse', 'HEAD']).trim();
+  await write(f.root, 1);
+  run(['add', '--all', '--', 'links']);
+  if (scenario === 'commits') run(['commit', '-qm', 'change links']);
+  const index = await readFile(join(f.root, '.git/index')), head = run(['rev-parse', 'HEAD']);
+  const comparison: CallerPatch['comparison'] = scenario === 'commits' ? { kind: 'commits', base, target: 'HEAD' } : { kind: 'staged', base };
+  const result = await settle(client, await started(client, { workspace: f.workspace, purpose: 'review', task: 'Review the link changes',
+    outputName: 'changed-links', patches: [{ id: 'p', root: 'r', comparison }] }));
+  assert.equal(snapshotReply.Parse(result).state, 'ready', JSON.stringify(result));
+  const directory = readyReply.Parse(result).bundle.directory;
+  const record = (await verifyBundle(directory)).manifest.materials.find(material => material.kind === 'patch'); assert(record?.kind === 'patch');
+  assert.deepEqual(record.receipt.coverage, Object.keys(states));
+  assert.deepEqual(record.receipt.targets.map(target => target.path).filter(path => path in states), ['links/to-file']);
+  const context = await readFile(join(directory, 'context.md'));
+  const patch = Buffer.concat(record.spans.map(span => context.subarray(span.offset, span.offset + span.length)));
+  assert(!patch.includes('OUTSIDE CONTENT MUST NOT BE READ'));
+  const patchPath = join(f.base, 'changes.patch'); await writeFile(patchPath, patch);
+  const applyRoot = join(f.base, 'apply'); await mkdir(join(applyRoot, 'links'), { recursive: true });
+  run(['init', '-q'], applyRoot);
+  await write(applyRoot, 0);
+  run(['apply', '--check', patchPath], applyRoot); run(['apply', patchPath], applyRoot);
+  await check(applyRoot, 1);
+  run(['apply', '--reverse', '--check', patchPath], applyRoot); run(['apply', '--reverse', patchPath], applyRoot);
+  await check(applyRoot, 0);
+  assert.deepEqual(await readFile(join(f.root, '.git/index')), index); assert.equal(run(['rev-parse', 'HEAD']), head);
+  assert.equal(await readFile(outside, 'utf8'), 'OUTSIDE CONTENT MUST NOT BE READ\n');
+  const runtime = new MipmuxRuntime({ ...f.options, cachePath: join(f.base, 'verification-cache') });
+  t.after(() => runtime.close());
+  await verifyCurrentBundle(directory, runtime, new AbortController().signal);
+  await writeFile(resolve(`test-output/symlink-changes-${scenario}.json`), JSON.stringify({ directory, patchPath, coverage: record.receipt.coverage }) + '\n');
 });
 
 for (const scenario of ['worktree', 'staged', 'staged-worktree', 'commits'] as const) test(`deleted symlinks produce complete applicable patches: ${scenario}`, async t => {

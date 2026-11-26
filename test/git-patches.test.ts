@@ -223,19 +223,18 @@ test('local exact-byte patches apply forward/reverse, remain read-only and enfor
     );
     run(['config', 'core.fsmonitor', 'false']);
     run(['add', '--', 'link']);
-    await assert.rejects(
-      workspace.createDraft({
-        ...matchRequest,
-        patches: [{
-          kind: 'localPatch',
-          id: 'unsupported',
-          root: 'r',
-          scope: { kind: 'all' },
-          comparison: { kind: 'staged', base: { kind: 'empty' } },
-        }],
-      }, signal()),
-      /unsupportedComparisonEntry/,
-    );
+    const stagedLink = await workspace.createDraft({
+      ...matchRequest,
+      outputName: 'staged-link',
+      patches: [{
+        kind: 'localPatch',
+        id: 'staged-link',
+        root: 'r',
+        scope: { kind: 'all' },
+        comparison: { kind: 'staged', base: { kind: 'empty' } },
+      }],
+    }, signal());
+    await stagedLink.close();
     run(['update-index', '--force-remove', 'link']);
     const blob = run(['rev-parse', commit + ':text.txt']).trim();
     for (const entry of [`100644 ${blob} 1\tunsupported\n`, `160000 ${commit} 0\tunsupported\n`]) {

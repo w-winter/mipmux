@@ -157,6 +157,9 @@ export async function acquireLocalPatch(
     if (!supported(entry)) throw new WorkspaceFailure('unsupportedComparisonEntry', { root: input.root, path: entry.path });
     return { kind: 'file', bytes: await read(['cat-file', 'blob', entry.oid]), mode: entry.mode };
   };
+  // A symlink side is its stored target text, read from the Git object without following it.
+  const objectSide = async (entry: Entry | undefined): Promise<FileSide> =>
+    entry?.mode === '120000' ? { kind: 'symlink', bytes: await read(['cat-file', 'blob', entry.oid]) } : blob(entry);
   const chunks: Buffer[] = [];
   for (const path of [...paths].sort(compareBytes)) {
     if (
@@ -175,12 +178,13 @@ export async function acquireLocalPatch(
       throw error;
     }
     const targetEntry = targetByPath.get(path);
-    if (targetEntry && !supported(targetEntry) && !(baseEntry?.mode === '120000' && targetEntry.mode === '120000')) {
+    if (
+      input.comparison.kind === 'worktree' && targetEntry && !supported(targetEntry) &&
+      !(baseEntry?.mode === '120000' && targetEntry.mode === '120000')
+    ) {
       throw new WorkspaceFailure('unsupportedComparisonEntry', { root: input.root, path });
     }
-    const before: FileSide = baseEntry?.mode === '120000'
-      ? { kind: 'symlink', bytes: await read(['cat-file', 'blob', baseEntry.oid]) }
-      : await blob(baseEntry);
+    const before = await objectSide(baseEntry);
     let after: FileSide;
     if (input.comparison.kind === 'worktree' && before.kind === 'symlink') {
       const link = await operation.readComparisonSymlink({ root: input.root, path });
@@ -197,10 +201,7 @@ export async function acquireLocalPatch(
         if (!(error instanceof NativeFailure) || error.code !== 'notFound') throw error;
         after = { kind: 'absent' };
       }
-    } else after = await blob(targetEntry);
-    if (before.kind === 'symlink' && after.kind !== 'absent') {
-      throw new WorkspaceFailure('unsupportedComparisonEntry', { root: input.root, path });
-    }
+    } else after = await objectSide(targetEntry);
     if (after.kind === 'file') {
       receipt.targets.push({
         path,
@@ -211,17 +212,19 @@ export async function acquireLocalPatch(
     }
     if (equalSides(before, after)) continue;
     receipt.coverage.push(path);
-    chunks.push(
-      await bytePairDiff(
-        operation.runtime.supervisor,
-        configured.executable,
-        join(operation.runtime.options.cachePath, 'v1/work'),
-        repositoryPrefix + path,
-        before,
-        after,
-        operation.signal,
-      ),
+    const diff = (from: FileSide, to: FileSide) => bytePairDiff(
+      operation.runtime.supervisor,
+      configured.executable,
+      join(operation.runtime.options.cachePath, 'v1/work'),
+      repositoryPrefix + path,
+      from,
+      to,
+      operation.signal,
     );
+    // Git shows a change between a regular file and a symlink as a deletion followed by an addition.
+    if (before.kind !== 'absent' && after.kind !== 'absent' && before.kind !== after.kind) {
+      chunks.push(await diff(before, { kind: 'absent' }), await diff({ kind: 'absent' }, after));
+    } else chunks.push(await diff(before, after));
   }
   // Supporting selections outside a restricted patch scope still need target-version evidence.
   if (input.comparison.kind !== 'worktree') {

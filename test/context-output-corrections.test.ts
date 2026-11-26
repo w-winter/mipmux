@@ -347,10 +347,14 @@ test('scoped and excluded Git comparisons ignore unrelated nonregular entries bu
     assert.deepEqual(await readFile(join(f.root, '.git/index')), index); assert.equal(f.run(['rev-parse', 'HEAD']), head);
     const workspace = await f.runtime.declare(f.spec, signal()), operation = await workspace.openOperation(signal());
     try {
-      for (const path of ['link', 'module']) await assert.rejects(acquireLocalPatch(operation, {
+      const added = (path: string) => acquireLocalPatch(operation, {
         kind: 'localPatch', id: path, root: 'r', scope: { kind: 'paths', paths: [path] },
         comparison: { kind: 'commits', base: { kind: 'empty' }, target },
-      }), /unsupportedComparisonEntry/);
+      });
+      const link = await added('link');
+      assert.deepEqual(link.receipt.coverage, ['link']);
+      assert.match(link.bytes.toString(), /new file mode 120000\n[\s\S]*\+support\.txt\n\\ No newline at end of file\n$/);
+      await assert.rejects(added('module'), /unsupportedComparisonEntry/);
     } finally { await operation.close(); await workspace.close(); }
     await writeFile(join(f.directory, 'scoped-git-proof.json'), JSON.stringify({ receipts, head, index: identity(index) }) + '\n');
   } finally { await f.runtime.close(); }
