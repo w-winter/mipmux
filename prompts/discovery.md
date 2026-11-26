@@ -110,7 +110,7 @@ You have a hard limit of **{{mipmux:token_budget}} tokens**; a packet over budge
        {"tool":"{{mipmux:tool:draft_inspect}}","args":{"view":"costs","maxOutputBytes":12000,"continuation":null}}
        ```
 
-4. **If under budget with room remaining:** add more relevant full files or expand existing slices.
+4. **If under budget with room remaining:** check whether anything is still missing, such as an untraced dependency or a file you have a specific reason to think could matter even though you are unsure. Add it as a full file or expand an existing slice. Do not add files only because budget remains.
 
 **Priority:** full files > slices > codemaps. Complete files are the default; slicing is purely a budget optimization for when you approach the token limit, not a preemptive step.
 
