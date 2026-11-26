@@ -1,7 +1,7 @@
 import { copyContext } from './fixtures/copy-context.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { lstat, mkdir, readdir, readFile, readlink, rename, symlink, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, readlink, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Client } from '@modelcontextprotocol/client';
@@ -301,6 +301,45 @@ for (const scenario of ['staged', 'commits'] as const) test(`added, retargeted, 
   t.after(() => runtime.close());
   await verifyCurrentBundle(directory, runtime, new AbortController().signal);
   await writeFile(resolve(`test-output/symlink-changes-${scenario}.json`), JSON.stringify({ directory, patchPath, coverage: record.receipt.coverage }) + '\n');
+});
+
+for (const scenario of ['worktree', 'staged', 'commits'] as const) test(`removing a whole directory produces a complete applicable patch: ${scenario}`, async t => {
+  const f = await fixture(t), client = await f.connect();
+  const env = { PATH: '/usr/bin:/bin', HOME: f.base, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+  const run = (args: string[], cwd = f.root) => execFileSync(git, args, { cwd, encoding: 'utf8', env });
+  const files = { 'gone/a.txt': 'first\n', 'gone/nested/b.txt': 'second\n', 'gone/nested/.env': 'SECRET=MUST NOT APPEAR\n' };
+  await mkdir(join(f.root, 'gone/nested'), { recursive: true });
+  for (const [path, text] of Object.entries(files)) await writeFile(join(f.root, path), text);
+  run(['add', '--', 'gone']); run(['commit', '-qm', 'directory']);
+  const base = run(['rev-parse', 'HEAD']).trim();
+  await rm(join(f.root, 'gone'), { recursive: true });
+  if (scenario !== 'worktree') run(['add', '--all', '--', 'gone']);
+  if (scenario === 'commits') run(['commit', '-qm', 'remove directory']);
+  const comparison: CallerPatch['comparison'] = scenario === 'commits' ? { kind: 'commits', base, target: 'HEAD' }
+    : scenario === 'staged' ? { kind: 'staged', base } : { kind: 'worktree', base, includeUntracked: true };
+  const result = await settle(client, await started(client, { workspace: f.workspace, purpose: 'review', task: 'Review the removal',
+    outputName: 'removed-directory', patches: [{ id: 'p', root: 'r', comparison }] }));
+  assert.equal(snapshotReply.Parse(result).state, 'ready', JSON.stringify(result));
+  const directory = readyReply.Parse(result).bundle.directory;
+  const record = (await verifyBundle(directory)).manifest.materials.find(material => material.kind === 'patch'); assert(record?.kind === 'patch');
+  assert.deepEqual(record.receipt.coverage.filter(path => path.startsWith('gone/')), ['gone/a.txt', 'gone/nested/b.txt']);
+  assert.deepEqual(record.receipt.exclusions, ['gone/nested/.env']);
+  const context = await readFile(join(directory, 'context.md'));
+  const patch = Buffer.concat(record.spans.map(span => context.subarray(span.offset, span.offset + span.length)));
+  assert(!patch.includes('MUST NOT APPEAR'));
+  const removal = Buffer.from(patch.toString().split(/(?=^diff --git )/m).filter(part => part.startsWith('diff --git a/gone/')).join(''));
+  const patchPath = join(f.base, 'removal.patch'); await writeFile(patchPath, removal);
+  const applyRoot = join(f.base, 'apply'); await mkdir(join(applyRoot, 'gone/nested'), { recursive: true });
+  run(['init', '-q'], applyRoot);
+  await writeFile(join(applyRoot, 'gone/a.txt'), files['gone/a.txt']); await writeFile(join(applyRoot, 'gone/nested/b.txt'), files['gone/nested/b.txt']);
+  run(['apply', '--check', patchPath], applyRoot); run(['apply', patchPath], applyRoot);
+  await assert.rejects(lstat(join(applyRoot, 'gone/a.txt')), { code: 'ENOENT' });
+  run(['apply', '--reverse', patchPath], applyRoot);
+  assert.equal(await readFile(join(applyRoot, 'gone/nested/b.txt'), 'utf8'), files['gone/nested/b.txt']);
+  const runtime = new MipmuxRuntime({ ...f.options, cachePath: join(f.base, 'verification-cache') });
+  t.after(() => runtime.close());
+  await verifyCurrentBundle(directory, runtime, new AbortController().signal);
+  await writeFile(resolve(`test-output/directory-removal-${scenario}.json`), JSON.stringify({ directory, patchPath, coverage: record.receipt.coverage }) + '\n');
 });
 
 for (const scenario of ['worktree', 'staged', 'staged-worktree', 'commits'] as const) test(`deleted symlinks produce complete applicable patches: ${scenario}`, async t => {

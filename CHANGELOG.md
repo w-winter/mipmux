@@ -8,6 +8,7 @@
 
 ### Fixed
 - Local Git patches for staged and commit comparisons now include added, renamed and retargeted symlinks, and changes between a file and a symlink. The patch shows each link's stored target without following it. These changes previously stopped context builds with `unsupportedComparisonEntry`.
+- A local Git patch that removes or renames every file in a folder no longer stops the context build with `notFound`. Checking the removed files against ignore rules looked for ignore files in the folder, which no longer exists.
 
 ## [0.1.0-alpha.8] - 2026-11-20
 

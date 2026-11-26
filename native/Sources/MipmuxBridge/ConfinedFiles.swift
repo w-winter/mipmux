@@ -248,8 +248,14 @@ final class ConfinedFiles {
         }
         let authorityJSON = try describeIgnoreAuthority(authority)
         let directories: [(url: URL, relative: String)]
+        var missingDirectory = false
         if let relative = input.directory {
-            _ = try traverse(root.directory.value, components: components(relative))
+            do {
+                _ = try traverse(root.directory.value, components: components(relative))
+            } catch let failure as BridgeFailure where failure.code == "notFound" {
+                // A missing directory, such as one a compared change removed, has no controls; none are read.
+                missingDirectory = true
+            }
             let repositoryRelative = repositoryPrefix.isEmpty ? relative : repositoryPrefix + "/" + relative
             directories = [(loaded.appendingPathComponent(relative), repositoryRelative)]
         } else {
@@ -263,7 +269,9 @@ final class ConfinedFiles {
                 if name == ".repo_ignore", !input.settings.respectRepoIgnore { continue }
                 if name == ".cursorignore", !input.settings.respectCursorignore { continue }
                 let path = directory.url.appendingPathComponent(name).path
-                let content = try captureIgnoreControl(path, mandatory: isGit && name == ".gitignore", input: input)
+                let content = missingDirectory
+                    ? ["kind": "absent"]
+                    : try captureIgnoreControl(path, mandatory: isGit && name == ".gitignore", input: input)
                 controls.append(["path": path, "directory": directory.relative, "name": name,
                                  "authority": name == ".gitignore" ? "mandatoryGit" : "secondary", "content": content])
             }

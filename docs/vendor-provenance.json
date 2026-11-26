@@ -7711,9 +7711,10 @@
         "Let a directory listing pass each entry's name and kind to its caller, so an inventory walk evaluates the entries it lists in the same request; reading the entries moved into its own function.",
         "Expose the ignore-control reader to the Git exclude-file capture.",
         "Ignore capture also reads .mipmux_ignore in each folder, after .cursorignore, so its rules take precedence over the other secondary ignore files in that folder.",
-        "Read symlink bytes with readlinkat and fingerprint checks; move the unchanged DescriptorFingerprint type to DescriptorFingerprint.swift to keep this file below 1,000 lines."
+        "Read symlink bytes with readlinkat and fingerprint checks; move the unchanged DescriptorFingerprint type to DescriptorFingerprint.swift to keep this file below 1,000 lines.",
+        "Capture a missing ignore-control directory, such as one a compared change removed, as having every control absent, without reading any path beneath it."
       ],
-      "sha256": "5eeeb1677283cf4c11a67201bfa0b5fdddc5ef2fda5921a29de6b70f8ba99e6e"
+      "sha256": "4acf68a811ecb3090d20bf5736ccfcd1c51d8ac23f05053b1887ba4edac89c28"
     },
     {
       "source": "Sources/RepoPrompt/Features/Prompt/Models/Copy/BuiltInCopyPresets.swift",
