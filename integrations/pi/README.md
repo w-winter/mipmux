@@ -6,6 +6,8 @@ pi-mipmux is a [Pi](https://pi.dev) extension for mipmux. Its `/mipmux` command 
 
 ## Install
 
+Run Pi on Node.js 22.19.0 or later. If you use Node.js 26, install 26.15.1 or later.
+
 pi-mipmux needs mipmux connected to Pi as an MCP server named `mipmux`, and the `mipmux` command on your PATH; the [mipmux quickstart](https://github.com/w-winter/mipmux#quickstart) covers installation and configuration. With Pi's built-in MCP support:
 
 ```sh

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-17
+
+### Security
+- Raised the minimum supported Node.js 26 version to 26.15.1 for [CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
+
 ## [0.1.1] - 2026-11-04
 
 ### Changed

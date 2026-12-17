@@ -1,6 +1,6 @@
 {
   "name": "pi-mipmux",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Pi extension that selects a saved mipmux workspace and applies build preferences to mipmux calls",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/w-winter/mipmux.git", "directory": "integrations/pi" },
@@ -8,6 +8,9 @@
   "bugs": "https://github.com/w-winter/mipmux/issues",
   "type": "module",
   "keywords": ["pi-package"],
+  "engines": {
+    "node": ">=22.19.0 <26 || >=26.15.1"
+  },
   "files": ["src"],
   "pi": { "extensions": ["./src/extension.ts"] },
   "peerDependencies": {
