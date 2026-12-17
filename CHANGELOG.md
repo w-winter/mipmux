@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.9] - 2026-12-17
+
 ### Changed
 - The shipped discovery prompt's wording and style are updated for current models, and its selection rules are unchanged. The final token check no longer calls itself the last step, which conflicted with the final `draft_validate` call, and two preserve-mode rules that shared a line now have a line each. A copy at `discovery.promptTemplatePath` keeps its earlier wording until you replace it with the shipped `prompts/discovery.md`.
 - Discovery treats the token budget as a ceiling. When budget remains, it checks for missing dependencies and files that could plausibly matter, and no longer adds files only because there is room.
@@ -9,6 +11,9 @@
 ### Fixed
 - Local Git patches for staged and commit comparisons now include added, renamed and retargeted symlinks, and changes between a file and a symlink. The patch shows each link's stored target without following it. These changes previously stopped context builds with `unsupportedComparisonEntry`.
 - A local Git patch that removes or renames every file in a folder no longer stops the context build with `notFound`. Checking the removed files against ignore rules looked for ignore files in the folder, which no longer exists.
+
+### Security
+- Raised the minimum supported Node.js 26 version to 26.15.1 for [CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
 
 ## [0.1.0-alpha.8] - 2026-11-20
 
