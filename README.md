@@ -26,7 +26,7 @@ RepoPrompt CE manages workspaces in a macOS app. mipmux accepts workspace declar
 
 ## Requirements
 
-- Node.js 22.23.4 or a later 22 release, 24.22.1 or a later 24 release, or 26.12.1 or later.
+- Node.js 22.23.4 or a later 22 release, 24.22.1 or a later 24 release, or 26.15.1 or later.
 - The prebuilt packages support macOS 14 or later on arm64, and Linux on arm64 or x64 with glibc 2.35 or later and the standard C++ and GCC runtime libraries.
 - npm, to run mipmux through `npx` or install it.
 - Git 2.36 or later, at `/usr/bin/git` unless the configuration names another path.
