@@ -14,6 +14,7 @@
 
 ### Security
 - Raised the minimum supported Node.js 26 version to 26.15.1 for [CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
+- Updated bundled `cross-spawn`, `minimatch`, `semver` and `ws` to patched releases.
 
 ## [0.1.0-alpha.8] - 2026-11-20
 
